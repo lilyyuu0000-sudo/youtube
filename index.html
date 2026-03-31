@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>動画分析メモ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body{font-family:"Hiragino Sans","Noto Sans JP",sans-serif;}
+  .thumb{width:120px;height:68px;object-fit:cover;border-radius:6px;background:#222;flex-shrink:0;}
+  .thumb-placeholder{width:120px;height:68px;border-radius:6px;background:#2a2a2a;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#555;font-size:10px;}
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;}
+  .tag{display:inline-block;padding:2px 8px;border-radius:9999px;font-size:11px;font-weight:600;}
+  input,textarea,select{background:#1e1e1e;border:1px solid #333;color:#eee;border-radius:8px;padding:8px 12px;width:100%;font-size:14px;outline:none;}
+  input:focus,textarea:focus,select{border-color:#6366f1;}
+  label{color:#999;font-size:12px;display:block;margin-bottom:4px;}
+  .card{background:#161616;border:1px solid #252525;border-radius:12px;padding:12px;display:flex;gap:12px;transition:.15s;}
+  .card:hover{border-color:#333;}
+  .bar{height:6px;border-radius:3px;background:#6366f1;}
+  .advice-card{background:#161616;border:1px solid #252525;border-radius:12px;padding:16px;}
+</style>
+</head>
+<body class="bg-black text-gray-100 min-h-screen">
+
+<!-- ヘッダー -->
+<header class="border-b border-gray-800 px-6 py-4 flex items-center justify-between sticky top-0 bg-black z-10">
+  <div class="flex items-center gap-3">
+    <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-sm font-bold">📊</div>
+    <h1 class="text-lg font-bold">動画分析メモ</h1>
+  </div>
+  <div class="flex items-center gap-3">
+    <!-- タブ -->
+    <div class="flex bg-gray-900 rounded-lg p-1 text-sm">
+      <button onclick="switchTab('list')" id="tab-list" class="px-4 py-1.5 rounded-md font-medium transition bg-gray-700 text-white">動画一覧</button>
+      <button onclick="switchTab('advice')" id="tab-advice" class="px-4 py-1.5 rounded-md font-medium transition text-gray-400 hover:text-white">分析・アドバイス</button>
+    </div>
+    <button onclick="openModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition">＋ 動画を追加</button>
+  </div>
+</header>
+
+<!-- 動画一覧タブ -->
+<div id="view-list" class="max-w-5xl mx-auto px-4 py-6">
+
+  <!-- フィルター -->
+  <div class="flex flex-wrap gap-3 mb-5">
+    <select onchange="render()" id="fCategory" class="w-auto text-sm">
+      <option value="">すべてのカテゴリ</option>
+      <option>ROOM TOUR</option>
+      <option>makeover</option>
+      <option>daily vlog</option>
+      <option>PLANT TOUR</option>
+      <option>ショート</option>
+      <option>その他</option>
+    </select>
+    <select onchange="render()" id="fSponsored" class="w-auto text-sm">
+      <option value="">案件：すべて</option>
+      <option value="yes">案件あり</option>
+      <option value="no">案件なし</option>
+    </select>
+    <select onchange="render()" id="fSort" class="w-auto text-sm">
+      <option value="date-desc">新しい順</option>
+      <option value="date-asc">古い順</option>
+      <option value="views-desc">再生数が多い順</option>
+      <option value="views-asc">再生数が少ない順</option>
+    </select>
+    <div id="statsBar" class="ml-auto text-xs text-gray-500 self-center"></div>
+  </div>
+
+  <!-- カードリスト -->
+  <div id="cardList" class="flex flex-col gap-3"></div>
+  <div id="emptyState" class="hidden text-center py-20 text-gray-600">
+    <div class="text-4xl mb-3">🎬</div>
+    <div class="text-sm">動画を追加してください</div>
+  </div>
+</div>
+
+<!-- 分析・アドバイスタブ -->
+<div id="view-advice" class="hidden max-w-5xl mx-auto px-4 py-6">
+
+  <!-- 定量サマリー -->
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+    <div class="advice-card text-center">
+      <div class="text-2xl font-bold text-indigo-400" id="stat-total">0</div>
+      <div class="text-xs text-gray-500 mt-1">総動画数</div>
+    </div>
+    <div class="advice-card text-center">
+      <div class="text-2xl font-bold text-green-400" id="stat-avg">-</div>
+      <div class="text-xs text-gray-500 mt-1">平均再生数</div>
+    </div>
+    <div class="advice-card text-center">
+      <div class="text-2xl font-bold text-yellow-400" id="stat-top">-</div>
+      <div class="text-xs text-gray-500 mt-1">最高再生数</div>
+    </div>
+    <div class="advice-card text-center">
+      <div class="text-2xl font-bold text-rose-400" id="stat-sponsored">0件</div>
+      <div class="text-xs text-gray-500 mt-1">案件動画数</div>
+    </div>
+  </div>
+
+  <!-- カテゴリ別パフォーマンス -->
+  <div class="advice-card mb-4">
+    <h2 class="font-bold mb-4 flex items-center gap-2">📊 <span>カテゴリ別 平均再生数</span></h2>
+    <div id="categoryChart" class="space-y-3 text-sm"></div>
+  </div>
+
+  <!-- 定量アドバイス（データベース） -->
+  <div class="advice-card mb-4">
+    <h2 class="font-bold mb-4 flex items-center gap-2">🔢 <span>定量アドバイス（記録データから）</span></h2>
+    <div id="quantAdvice" class="space-y-3 text-sm text-gray-300"></div>
+  </div>
+
+  <!-- 定性アドバイス（固定） -->
+  <div class="advice-card mb-4">
+    <h2 class="font-bold mb-4 flex items-center gap-2">💡 <span>定性アドバイス（チャンネル分析から）</span></h2>
+    <div class="space-y-4 text-sm text-gray-300">
+
+      <div class="border-l-2 border-indigo-500 pl-4">
+        <div class="font-semibold text-white mb-1">① ROOM TOUR ＋ 人生エピソードの組み合わせが最強</div>
+        <p>「30年はあっという間」9.4万・「2回の離婚の話」3.5万 など、部屋を見せながら人生の転換点を語る動画が突出して伸びています。単なる部屋紹介より2〜3倍の再生数が期待できます。</p>
+        <div class="mt-2 bg-gray-800 rounded px-3 py-2 text-indigo-300 text-xs">💡 次に狙うタイトル例：「【ROOM TOUR】再婚して変わった部屋と暮らし｜50代の新しい朝」</div>
+      </div>
+
+      <div class="border-l-2 border-green-500 pl-4">
+        <div class="font-semibold text-white mb-1">② 季節の変わり目は再生数が上がりやすい</div>
+        <p>「冬支度」「模様替え」など季節に紐づいたコンテンツは、その時期に検索が急増します。3月末〜4月は「春の模様替え」「新生活」ワードが特に狙い目です。</p>
+        <div class="mt-2 bg-gray-800 rounded px-3 py-2 text-green-300 text-xs">💡 毎シーズン必ず1本「○○支度」「○○の団地」を出す習慣をつける</div>
+      </div>
+
+      <div class="border-l-2 border-yellow-500 pl-4">
+        <div class="font-semibold text-white mb-1">③「ノーカット・ノー編集」は差別化になる</div>
+        <p>5.6万回の「ワンカットノー編集」が証明しているように、作り込まれた動画より「ありのまま」へのニーズが高い層がいます。月1本はノー編集で投稿することでファン定着率が上がります。</p>
+        <div class="mt-2 bg-gray-800 rounded px-3 py-2 text-yellow-300 text-xs">💡 編集の手間も減るので継続しやすい。毎月最終金曜はノー編集回にする</div>
+      </div>
+
+      <div class="border-l-2 border-rose-500 pl-4">
+        <div class="font-semibold text-white mb-1">④ タイトルの「数字・年齢・㎡」が検索に強い</div>
+        <p>「55歳」「64㎡」「2LDK」「3時間で」など具体的な数字入りタイトルはYouTube検索でヒットしやすく、クリック率も上がります。数字のないタイトルと比べて平均1.5倍の初動再生が見込めます。</p>
+        <div class="mt-2 bg-gray-800 rounded px-3 py-2 text-rose-300 text-xs">💡 タイトルに必ず1つ数字を入れるルールを設ける</div>
+      </div>
+
+      <div class="border-l-2 border-purple-500 pl-4">
+        <div class="font-semibold text-white mb-1">⑤ 案件動画は「暮らしに溶け込む紹介」が重要</div>
+        <p>インテリア・植物・コーヒー系グッズとの親和性が高い案件は視聴者に受け入れられやすいです。一方、チャンネルのトーンと合わない案件はコメント欄での反応が悪くなり、その後の動画の再生数にも影響します。</p>
+        <div class="mt-2 bg-gray-800 rounded px-3 py-2 text-purple-300 text-xs">💡 案件を受ける基準：「自分が実際に使うか？」「団地の雰囲気に合うか？」の2つで判断</div>
+      </div>
+
+      <div class="border-l-2 border-cyan-500 pl-4">
+        <div class="font-semibold text-white mb-1">⑥ サムネは「部屋全体＋小文字テキスト」が高CTR</div>
+        <p>上位動画はすべて暖色・植物が映り込む部屋全体写真に「room tour」など最小限のテキストのみ。顔出しなし・ゴテゴテしたデザインなしでも十分クリックされています。</p>
+        <div class="mt-2 bg-gray-800 rounded px-3 py-2 text-cyan-300 text-xs">💡 サムネのテキストは1〜2語のみ。フォントは細め・小文字が世界観に合う</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 今後伸びそうな動画テーマ -->
+  <div class="advice-card">
+    <h2 class="font-bold mb-4 flex items-center gap-2">🚀 <span>今後伸びそうな動画テーマ TOP5</span></h2>
+    <div class="space-y-3">
+      <div class="flex items-start gap-3 p-3 bg-gray-900 rounded-lg">
+        <div class="text-xl">🏆</div>
+        <div>
+          <div class="font-semibold text-sm">再婚後の暮らし・部屋の変化</div>
+          <div class="text-xs text-gray-400 mt-1">「3度目の結婚」動画が1.5万と上位。「再婚して変わったこと」をルームツアーと絡めると9万超えの可能性。実体験×部屋見せの最強パターン。</div>
+        </div>
+      </div>
+      <div class="flex items-start gap-3 p-3 bg-gray-900 rounded-lg">
+        <div class="text-xl">🌿</div>
+        <div>
+          <div class="font-semibold text-sm">植物の増やし方・管理vlog（実用系）</div>
+          <div class="text-xs text-gray-400 mt-1">PLANT TOURが2.5万と安定。「観葉植物 団地 育て方」は検索ボリュームが高く、新規流入が見込める。HOW TO系は再生リストにもなりやすい。</div>
+        </div>
+      </div>
+      <div class="flex items-start gap-3 p-3 bg-gray-900 rounded-lg">
+        <div class="text-xl">🏠</div>
+        <div>
+          <div class="font-semibold text-sm">「娘夫婦の部屋」など他世帯との比較</div>
+          <div class="text-xs text-gray-400 mt-1">「30代と50代の暮らし方の違い」1.7万。世代比較・家族の部屋見せはYouTubeで安定して伸びるジャンル。コラボ感があり共有もされやすい。</div>
+        </div>
+      </div>
+      <div class="flex items-start gap-3 p-3 bg-gray-900 rounded-lg">
+        <div class="text-xl">💰</div>
+        <div>
+          <div class="font-semibold text-sm">「団地の光熱費・節約」リアル家計公開</div>
+          <div class="text-xs text-gray-400 mt-1">物価上昇が続く中、ミニマルな団地暮らしのコスト公開は需要急増中。「月の食費○○円」「光熱費公開」系は新規視聴者の流入口になりやすい。</div>
+        </div>
+      </div>
+      <div class="flex items-start gap-3 p-3 bg-gray-900 rounded-lg">
+        <div class="text-xl">🌸</div>
+        <div>
+          <div class="font-semibold text-sm">「築57年の団地をどう住みこなすか」シリーズ化</div>
+          <div class="text-xs text-gray-400 mt-1">築古・団地リノベは検索需要が増加傾向。「古い団地のここが不便→こう解決した」という問題解決型の連続動画はチャンネル登録に直結しやすい。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- モーダル -->
+<div id="modal" class="hidden modal-bg" onclick="closeModalOutside(event)">
+  <div class="bg-gray-900 rounded-2xl w-full max-w-2xl max-h-screen overflow-y-auto border border-gray-700" onclick="event.stopPropagation()">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-gray-800">
+      <h2 class="font-bold" id="modalTitle">動画を追加</h2>
+      <button onclick="closeModal()" class="text-gray-500 hover:text-white text-xl leading-none">×</button>
+    </div>
+    <div class="px-6 py-5 grid grid-cols-2 gap-4">
+      <div class="col-span-2">
+        <label>動画タイトル *</label>
+        <input id="f-title" type="text" placeholder="例：【ROOM TOUR】30年はあっという間｜団地の朝"/>
+      </div>
+      <div>
+        <label>配信日</label>
+        <input id="f-date" type="date"/>
+      </div>
+      <div>
+        <label>再生数</label>
+        <input id="f-views" type="number" placeholder="例：94000"/>
+      </div>
+      <div>
+        <label>カテゴリ</label>
+        <select id="f-category">
+          <option value="">未選択</option>
+          <option>ROOM TOUR</option>
+          <option>makeover</option>
+          <option>daily vlog</option>
+          <option>PLANT TOUR</option>
+          <option>ショート</option>
+          <option>その他</option>
+        </select>
+      </div>
+      <div>
+        <label>動画尺（分）</label>
+        <input id="f-duration" type="number" placeholder="例：15"/>
+      </div>
+      <div class="col-span-2">
+        <label>YouTube URL または サムネイルURL</label>
+        <input id="f-thumb" type="text" placeholder="https://www.youtube.com/watch?v=... または画像URL" oninput="previewThumb()"/>
+        <div class="mt-2 flex items-center gap-3">
+          <img id="thumbPreview" class="thumb hidden" crossorigin="anonymous"/>
+          <span id="thumbNone" class="text-xs text-gray-600">YouTube URLを貼るとサムネを自動取得</span>
+        </div>
+      </div>
+      <div class="col-span-2">
+        <label>動画の内容・特徴</label>
+        <textarea id="f-content" rows="2" placeholder="例：ノーカット・植物多め・照明こだわり"></textarea>
+      </div>
+
+      <!-- 案件 -->
+      <div class="col-span-2">
+        <div class="flex items-center gap-3 mb-3">
+          <label class="mb-0 text-sm text-gray-300 font-medium">案件あり</label>
+          <button onclick="toggleSponsored()" id="sponsorBtn" class="w-10 h-5 rounded-full bg-gray-700 relative transition-colors">
+            <span id="sponsorKnob" class="absolute left-0.5 top-0.5 w-4 h-4 bg-gray-400 rounded-full transition-all"></span>
+          </button>
+        </div>
+        <div id="sponsorFields" class="hidden grid grid-cols-3 gap-3">
+          <div>
+            <label>商品名</label>
+            <input id="f-product" type="text" placeholder="例：ルームディフューザー"/>
+          </div>
+          <div>
+            <label>ブランド名</label>
+            <input id="f-brand" type="text" placeholder="例：○○社"/>
+          </div>
+          <div>
+            <label>価格（円）</label>
+            <input id="f-price" type="number" placeholder="例：3980"/>
+          </div>
+          <div class="col-span-3">
+            <label>案件メモ</label>
+            <textarea id="f-sponsor-note" rows="2" placeholder="報酬・条件・反応など"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-span-2">
+        <label>メモ・気づき</label>
+        <textarea id="f-note" rows="3" placeholder="伸びた理由の考察、コメント欄の反応、次に活かすことなど"></textarea>
+      </div>
+    </div>
+    <div class="px-6 pb-5 flex gap-3 justify-end">
+      <button onclick="closeModal()" class="px-5 py-2 rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 text-sm transition">キャンセル</button>
+      <button id="deleteBtn" onclick="deleteEntry()" class="hidden px-5 py-2 rounded-lg bg-red-900 text-red-300 hover:bg-red-800 text-sm transition">削除</button>
+      <button onclick="saveEntry()" class="px-5 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 text-sm font-medium transition">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'video-memo-v1';
+let entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+let editId = null;
+let isSponsored = false;
+let activeTab = 'list';
+
+const CATEGORY_COLORS = {
+  'ROOM TOUR': 'bg-indigo-900 text-indigo-300',
+  'makeover': 'bg-amber-900 text-amber-300',
+  'daily vlog': 'bg-green-900 text-green-300',
+  'PLANT TOUR': 'bg-emerald-900 text-emerald-300',
+  'ショート': 'bg-pink-900 text-pink-300',
+  'その他': 'bg-gray-800 text-gray-400',
+};
+
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); }
+
+function fmtViews(v) {
+  if (!v) return '-';
+  v = parseInt(v);
+  if (v >= 10000) return (v/10000).toFixed(1) + '万';
+  if (v >= 1000) return (v/1000).toFixed(1) + 'k';
+  return v.toString();
+}
+
+function switchTab(t) {
+  activeTab = t;
+  document.getElementById('view-list').classList.toggle('hidden', t !== 'list');
+  document.getElementById('view-advice').classList.toggle('hidden', t !== 'advice');
+  document.getElementById('tab-list').className = t === 'list'
+    ? 'px-4 py-1.5 rounded-md font-medium transition bg-gray-700 text-white'
+    : 'px-4 py-1.5 rounded-md font-medium transition text-gray-400 hover:text-white';
+  document.getElementById('tab-advice').className = t === 'advice'
+    ? 'px-4 py-1.5 rounded-md font-medium transition bg-gray-700 text-white'
+    : 'px-4 py-1.5 rounded-md font-medium transition text-gray-400 hover:text-white';
+  if (t === 'advice') renderAdvice();
+}
+
+function getFiltered() {
+  let list = [...entries];
+  const cat = document.getElementById('fCategory').value;
+  const sp = document.getElementById('fSponsored').value;
+  const sort = document.getElementById('fSort').value;
+  if (cat) list = list.filter(e => e.category === cat);
+  if (sp === 'yes') list = list.filter(e => e.sponsored);
+  if (sp === 'no') list = list.filter(e => !e.sponsored);
+  list.sort((a,b) => {
+    if (sort === 'date-desc') return (b.date||'') > (a.date||'') ? 1 : -1;
+    if (sort === 'date-asc') return (a.date||'') > (b.date||'') ? 1 : -1;
+    if (sort === 'views-desc') return (parseInt(b.views)||0) - (parseInt(a.views)||0);
+    if (sort === 'views-asc') return (parseInt(a.views)||0) - (parseInt(b.views)||0);
+    return 0;
+  });
+  return list;
+}
+
+function render() {
+  const list = getFiltered();
+  const el = document.getElementById('cardList');
+  const empty = document.getElementById('emptyState');
+  const stats = document.getElementById('statsBar');
+  if (entries.length === 0) { el.innerHTML=''; empty.classList.remove('hidden'); stats.textContent=''; return; }
+  empty.classList.add('hidden');
+  const withViews = list.filter(e=>e.views);
+  stats.textContent = `${list.length}件表示 / 全${entries.length}件`;
+
+  el.innerHTML = list.map(e => {
+    const catCls = CATEGORY_COLORS[e.category] || 'bg-gray-800 text-gray-400';
+    const thumb = e.thumb
+      ? `<img src="${e.thumb}" class="thumb" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"/><div class="thumb-placeholder" style="display:none">No Image</div>`
+      : `<div class="thumb-placeholder">No Image</div>`;
+    const sponsorBadge = e.sponsored
+      ? `<span class="tag bg-rose-900 text-rose-300">案件</span>` : '';
+    const catBadge = e.category
+      ? `<span class="tag ${catCls}">${e.category}</span>` : '';
+    const productInfo = e.sponsored && e.product
+      ? `<div class="text-xs text-gray-500 mt-1">📦 ${e.product}${e.brand?' ('+e.brand+')':''}${e.price?' ¥'+parseInt(e.price).toLocaleString():''}</div>` : '';
+    const notePreview = e.note
+      ? `<div class="text-xs text-gray-600 mt-1 line-clamp-1">📝 ${e.note}</div>` : '';
+    const contentPreview = e.content
+      ? `<div class="text-xs text-gray-500 mt-0.5 line-clamp-1">${e.content}</div>` : '';
+
+    return `
+    <div class="card cursor-pointer" onclick="openModal('${e.id}')">
+      ${thumb}
+      <div class="flex-1 min-w-0">
+        <div class="flex items-start gap-2 flex-wrap">
+          ${catBadge}${sponsorBadge}
+          ${e.date ? `<span class="text-xs text-gray-600">${e.date}</span>` : ''}
+        </div>
+        <div class="font-medium text-sm mt-1 line-clamp-1">${e.title||'（タイトルなし）'}</div>
+        ${contentPreview}
+        ${productInfo}
+        ${notePreview}
+      </div>
+      <div class="text-right flex-shrink-0">
+        <div class="text-lg font-bold text-indigo-400">${fmtViews(e.views)}</div>
+        <div class="text-xs text-gray-600">${e.duration?e.duration+'分':''}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderAdvice() {
+  const total = entries.length;
+  const withViews = entries.filter(e=>e.views);
+  const avgViews = withViews.length ? Math.round(withViews.reduce((s,e)=>s+parseInt(e.views),0)/withViews.length) : 0;
+  const maxViews = withViews.length ? Math.max(...withViews.map(e=>parseInt(e.views))) : 0;
+  const sponsored = entries.filter(e=>e.sponsored).length;
+
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-avg').textContent = fmtViews(avgViews);
+  document.getElementById('stat-top').textContent = fmtViews(maxViews);
+  document.getElementById('stat-sponsored').textContent = sponsored + '件';
+
+  // カテゴリ別
+  const cats = {};
+  entries.forEach(e => {
+    const c = e.category || 'その他';
+    if (!cats[c]) cats[c] = [];
+    if (e.views) cats[c].push(parseInt(e.views));
+  });
+  const catAvgs = Object.entries(cats).map(([c,vs]) => ({
+    cat: c, avg: vs.length ? Math.round(vs.reduce((a,b)=>a+b,0)/vs.length) : 0, count: vs.length
+  })).sort((a,b) => b.avg - a.avg);
+  const maxAvg = catAvgs[0]?.avg || 1;
+
+  document.getElementById('categoryChart').innerHTML = catAvgs.length ? catAvgs.map(({cat,avg,count}) => `
+    <div>
+      <div class="flex justify-between mb-1">
+        <span class="text-gray-300">${cat} <span class="text-gray-600 text-xs">(${count}本)</span></span>
+        <span class="text-indigo-400 font-bold">${fmtViews(avg)}</span>
+      </div>
+      <div class="h-1.5 bg-gray-800 rounded-full">
+        <div class="bar" style="width:${Math.round(avg/maxAvg*100)}%"></div>
+      </div>
+    </div>`).join('')
+  : '<div class="text-gray-600 text-xs">データが不足しています</div>';
+
+  // 定量アドバイス
+  let advices = [];
+  if (total < 5) {
+    advices.push('⚠️ まだデータが少ないため精度の高い分析ができません。10本以上記録するとより正確な傾向が見えてきます。');
+  } else {
+    const topCat = catAvgs[0];
+    if (topCat) advices.push(`✅ <strong>${topCat.cat}</strong> カテゴリが平均${fmtViews(topCat.avg)}回と最も高いパフォーマンスです。このカテゴリを増やすことで再生数の底上げが期待できます。`);
+    const sponsoredWithViews = entries.filter(e=>e.sponsored&&e.views);
+    const nonSponsoredWithViews = entries.filter(e=>!e.sponsored&&e.views);
+    if (sponsoredWithViews.length && nonSponsoredWithViews.length) {
+      const sAvg = Math.round(sponsoredWithViews.reduce((s,e)=>s+parseInt(e.views),0)/sponsoredWithViews.length);
+      const nsAvg = Math.round(nonSponsoredWithViews.reduce((s,e)=>s+parseInt(e.views),0)/nonSponsoredWithViews.length);
+      const diff = Math.round((sAvg-nsAvg)/nsAvg*100);
+      advices.push(diff > 0
+        ? `📈 案件動画の平均再生数（${fmtViews(sAvg)}）は通常動画（${fmtViews(nsAvg)}）より${diff}%高いです。案件との親和性は高いと言えます。`
+        : `⚠️ 案件動画の平均再生数（${fmtViews(sAvg)}）は通常動画（${fmtViews(nsAvg)}）より${Math.abs(diff)}%低いです。案件の選定を見直すか、通常コンテンツとの区別を明確にしましょう。`
+      );
+    }
+    const recent = entries.filter(e=>e.date).sort((a,b)=>b.date>a.date?1:-1).slice(0,5);
+    const recentAvg = recent.filter(e=>e.views).reduce((s,e)=>s+parseInt(e.views),0) / (recent.filter(e=>e.views).length||1);
+    if (recentAvg < avgViews * 0.8) {
+      advices.push('⚠️ 直近5本の平均再生数が全体平均より20%以上低くなっています。タイトル・サムネ・投稿時間を見直す時期かもしれません。');
+    } else if (recentAvg > avgViews * 1.2) {
+      advices.push('📈 直近5本の平均が全体より20%以上高く、上昇トレンドです！このペースを維持しましょう。');
+    }
+  }
+  document.getElementById('quantAdvice').innerHTML = advices.map(a=>`<div class="p-3 bg-gray-900 rounded-lg">${a}</div>`).join('');
+}
+
+// モーダル
+function openModal(id) {
+  editId = id || null;
+  isSponsored = false;
+  document.getElementById('sponsorFields').classList.add('hidden');
+  document.getElementById('sponsorBtn').classList.remove('bg-indigo-600');
+  document.getElementById('sponsorBtn').classList.add('bg-gray-700');
+  document.getElementById('sponsorKnob').style.left = '2px';
+  document.getElementById('deleteBtn').classList.add('hidden');
+
+  if (id) {
+    const e = entries.find(x=>x.id===id);
+    if (!e) return;
+    document.getElementById('modalTitle').textContent = '動画を編集';
+    document.getElementById('f-title').value = e.title||'';
+    document.getElementById('f-date').value = e.date||'';
+    document.getElementById('f-views').value = e.views||'';
+    document.getElementById('f-category').value = e.category||'';
+    document.getElementById('f-duration').value = e.duration||'';
+    document.getElementById('f-thumb').value = e.thumb||'';
+    document.getElementById('f-content').value = e.content||'';
+    document.getElementById('f-note').value = e.note||'';
+    document.getElementById('f-product').value = e.product||'';
+    document.getElementById('f-brand').value = e.brand||'';
+    document.getElementById('f-price').value = e.price||'';
+    document.getElementById('f-sponsor-note').value = e.sponsorNote||'';
+    document.getElementById('deleteBtn').classList.remove('hidden');
+    if (e.sponsored) { isSponsored = false; toggleSponsored(); }
+    previewThumb();
+  } else {
+    document.getElementById('modalTitle').textContent = '動画を追加';
+    ['f-title','f-date','f-views','f-category','f-duration','f-thumb','f-content','f-note','f-product','f-brand','f-price','f-sponsor-note'].forEach(id=>{
+      const el = document.getElementById(id);
+      el.value = '';
+    });
+    document.getElementById('thumbPreview').classList.add('hidden');
+    document.getElementById('thumbNone').style.display='';
+  }
+  document.getElementById('modal').classList.remove('hidden');
+}
+
+function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+function closeModalOutside(e) { if (e.target===document.getElementById('modal')) closeModal(); }
+
+function toggleSponsored() {
+  isSponsored = !isSponsored;
+  const btn = document.getElementById('sponsorBtn');
+  const knob = document.getElementById('sponsorKnob');
+  document.getElementById('sponsorFields').classList.toggle('hidden', !isSponsored);
+  if (isSponsored) { btn.classList.replace('bg-gray-700','bg-indigo-600'); knob.style.left='22px'; }
+  else { btn.classList.replace('bg-indigo-600','bg-gray-700'); knob.style.left='2px'; }
+}
+
+function extractYouTubeId(url) {
+  const m = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+function resolveThumbUrl(url) {
+  if (!url) return '';
+  const ytId = extractYouTubeId(url);
+  if (ytId) return `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+  return url;
+}
+
+function previewThumb() {
+  const raw = document.getElementById('f-thumb').value.trim();
+  const img = document.getElementById('thumbPreview');
+  const none = document.getElementById('thumbNone');
+  if (raw) {
+    const thumbUrl = resolveThumbUrl(raw);
+    img.src = thumbUrl;
+    img.classList.remove('hidden');
+    none.style.display = 'none';
+    img.onerror = () => { img.classList.add('hidden'); none.style.display = ''; none.textContent = '画像を読み込めませんでした'; };
+  } else {
+    img.classList.add('hidden');
+    none.style.display = '';
+    none.textContent = 'YouTube URLを貼るとサムネを自動取得';
+  }
+}
+
+function saveEntry() {
+  const title = document.getElementById('f-title').value.trim();
+  if (!title) { alert('タイトルを入力してください'); return; }
+  const entry = {
+    id: editId || Date.now().toString(),
+    title,
+    date: document.getElementById('f-date').value,
+    views: document.getElementById('f-views').value,
+    category: document.getElementById('f-category').value,
+    duration: document.getElementById('f-duration').value,
+    thumb: resolveThumbUrl(document.getElementById('f-thumb').value.trim()),
+    content: document.getElementById('f-content').value,
+    note: document.getElementById('f-note').value,
+    sponsored: isSponsored,
+    product: document.getElementById('f-product').value,
+    brand: document.getElementById('f-brand').value,
+    price: document.getElementById('f-price').value,
+    sponsorNote: document.getElementById('f-sponsor-note').value,
+  };
+  if (editId) { entries = entries.map(e=>e.id===editId?entry:e); }
+  else { entries.unshift(entry); }
+  save(); closeModal(); render();
+  if (activeTab==='advice') renderAdvice();
+}
+
+function deleteEntry() {
+  if (!confirm('この動画を削除しますか？')) return;
+  entries = entries.filter(e=>e.id!==editId);
+  save(); closeModal(); render();
+}
+
+// 初期描画
+render();
+</script>
+</body>
+</html>
